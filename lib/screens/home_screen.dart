@@ -129,10 +129,16 @@ class _HomeScreenState extends State<HomeScreen>
                             child: child,
                           );
                         },
-                        child: const Icon(
-                          Icons.fort_rounded,
-                          size: 62,
-                          color: AppColors.gold,
+                        child: ClipOval(
+                          child: Image.asset(
+                            'assets/icon/app_icon.png',
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const Icon(
+                              Icons.fort_rounded,
+                              size: 62,
+                              color: AppColors.gold,
+                            ),
+                          ),
                         ),
                       ),
                     ),

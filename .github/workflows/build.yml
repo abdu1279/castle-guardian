@@ -37,12 +37,15 @@ jobs:
           flutter create --platforms=android --org com.castleguardian --project-name castle_guardian .
           rm -f test/widget_test.dart
 
-      - name: Configure Android app name (حارس القلعة)
+      - name: Configure Android app name and launcher icons
         run: |
+          python3 -c "import PIL" 2>/dev/null || pip install --quiet pillow
           python3 - <<'EOF'
           import re
           from pathlib import Path
+          from PIL import Image
 
+          # 1. Update app label to Arabic name
           manifest_path = Path("android/app/src/main/AndroidManifest.xml")
           content = manifest_path.read_text(encoding="utf-8")
           updated = re.sub(
@@ -52,7 +55,57 @@ jobs:
               count=1,
           )
           manifest_path.write_text(updated, encoding="utf-8")
-          print("Updated AndroidManifest.xml app label to حارس القلعة")
+
+          # 2. Generate all legacy mipmap launcher icons
+          res_dir = Path("android/app/src/main/res")
+          src_icon = Image.open("assets/icon/app_icon.png").convert("RGBA")
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+          for folder, px in sizes.items():
+              out_dir = res_dir / folder
+              out_dir.mkdir(parents=True, exist_ok=True)
+              src_icon.resize((px, px), Image.Resampling.LANCZOS).save(
+                  out_dir / "ic_launcher.png", "PNG", optimize=True
+              )
+
+          # 3. Generate Adaptive Icon (Android 8+) with safe-zone padding
+          fg_size = 432
+          inner_size = int(fg_size * 0.72)
+          fg_canvas = Image.new("RGBA", (fg_size, fg_size), (0, 0, 0, 0))
+          resized_inner = src_icon.resize((inner_size, inner_size), Image.Resampling.LANCZOS)
+          offset = (fg_size - inner_size) // 2
+          fg_canvas.paste(resized_inner, (offset, offset), resized_inner)
+
+          drawable_dir = res_dir / "drawable"
+          drawable_dir.mkdir(parents=True, exist_ok=True)
+          fg_canvas.save(drawable_dir / "ic_launcher_foreground.png", "PNG", optimize=True)
+
+          anydpi_dir = res_dir / "mipmap-anydpi-v26"
+          anydpi_dir.mkdir(parents=True, exist_ok=True)
+          (anydpi_dir / "ic_launcher.xml").write_text(
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+              '    <background android:drawable="@color/ic_launcher_background"/>\n'
+              '    <foreground android:drawable="@drawable/ic_launcher_foreground"/>\n'
+              '</adaptive-icon>\n',
+              encoding="utf-8",
+          )
+
+          values_dir = res_dir / "values"
+          values_dir.mkdir(parents=True, exist_ok=True)
+          (values_dir / "ic_launcher_background.xml").write_text(
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<resources>\n'
+              '    <color name="ic_launcher_background">#0C1E33</color>\n'
+              '</resources>\n',
+              encoding="utf-8",
+          )
+          print("Configured Arabic label and generated all Android launcher & adaptive icons!")
           EOF
 
       - name: Install dependencies
@@ -99,10 +152,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk haris-alqalaa.apk
-          if gh release view v1.0.0 >/dev/null 2>&1; then
-            gh release upload v1.0.0 haris-alqalaa.apk --clobber
+          TAG="v1.1.0"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" haris-alqalaa.apk --clobber
           else
-            gh release create v1.0.0 haris-alqalaa.apk \
-              --title "حارس القلعة v1.0.0" \
-              --notes "ملف التثبيت المباشر (APK) للعبة حارس القلعة لأندرويد."
+            gh release create "$TAG" haris-alqalaa.apk \
+              --title "حارس القلعة $TAG" \
+              --notes "تحديث بأيقونة احترافية جديدة لملف التثبيت المباشر (APK) للعبة حارس القلعة لأندرويد."
           fi
